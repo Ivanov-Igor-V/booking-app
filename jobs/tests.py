@@ -35,6 +35,40 @@ class ImportRemotiveCommandTests(TestCase):
         call_command("import_remotive", str(self.path), stdout=output)
         return output.getvalue()
 
+    def test_requires_source(self):
+        with self.assertRaisesMessage(CommandError, "no source chosen"):
+            call_command("import_remotive", stdout=StringIO())
+        self.assertEqual(Job.objects.count(), 0)
+        self.assertEqual(Source.objects.count(), 0)
+
+    def test_rejects_file_and_api_together(self):
+        self.path.write_text(json.dumps(self.vacancy), encoding="utf-8")
+        with self.assertRaisesMessage(
+            CommandError, "Choose either a file path or --api, not both"
+        ):
+            call_command("import_remotive", str(self.path), "--api", stdout=StringIO())
+        self.assertEqual(Job.objects.count(), 0)
+        self.assertEqual(Source.objects.count(), 0)
+
+    def test_api_mode_imports_jobs(self):
+        output = StringIO()
+        with patch(
+            "jobs.management.commands.import_remotive.fetch_remotive_jobs",
+            return_value=[self.vacancy],
+        ) as mocked_fetch:
+            call_command("import_remotive", "--api", stdout=output)
+
+        mocked_fetch.assert_called_once_with()
+        self.assertEqual(
+            output.getvalue().splitlines(), ["API mode", "Created: 1, updated: 0"]
+        )
+        job = Job.objects.get()
+        source = Source.objects.get()
+        self.assertEqual(source.name, "Remotive")
+        self.assertEqual(job.source, source)
+        self.assertEqual(job.external_id, str(self.vacancy["id"]))
+        self.assertEqual(job.title, self.vacancy["title"])
+
     def test_import_creates_normalized_job_and_source(self):
         # Проверяет создание источника и вакансии с нормализованными полями через команду.
         self.vacancy["title"] = "  Python Developer  "
@@ -277,6 +311,25 @@ class ImportRemotiveCommandTests(TestCase):
         self.path.mkdir()
         with self.assertRaisesMessage(CommandError, "Cannot read file"):
             self.run_command()
+
+    def test_api_503_error(self):
+        original_error = RemotiveAPIError("503 error")
+
+        with patch(
+            "jobs.management.commands.import_remotive.fetch_remotive_jobs",
+            side_effect=original_error,
+        ) as mocked_urlopen:
+            with self.assertRaisesMessage(
+                CommandError,
+                "503 error",
+            ) as caught:
+                call_command("import_remotive", "--api", stdout=StringIO())
+
+        mocked_urlopen.assert_called_once()
+        self.assertIs(caught.exception.__cause__, original_error)
+        self.assertEqual(str(caught.exception), "Fetch error: 503 error")
+        self.assertEqual(Job.objects.count(), 0)
+        self.assertEqual(Source.objects.count(), 0)
 
 
 class DescriptionToTextTests(SimpleTestCase):
