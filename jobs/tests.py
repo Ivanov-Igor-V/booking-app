@@ -949,6 +949,31 @@ class RemotiveDataTests(SimpleTestCase):
         with self.assertRaisesMessage(ValueError, "publication_date must be a string"):
             normalize_remotive_job(raw_job)
 
+    def test_adapter_accepts_valid_url(self):
+        copied_vac = dict(self.vacancy)
+        for value in (
+            "http://example.com/jobs/123",
+            "  https://example.com/jobs/123  ",
+        ):
+            with self.subTest(value=value):
+                copied_vac["url"] = value
+                external_id, data = normalize_remotive_job(
+                    copied_vac, source_timezone=datetime_timezone.utc
+                )
+                self.assertEqual(data["original_url"], value.strip())
+
+    def test_adapter_rejects_invalid_url(self):
+        copied_vac = dict(self.vacancy)
+        for value in ("test", "ftp://example.com/jobs/123"):
+            with self.subTest(value=value):
+                copied_vac["url"] = value
+                with self.assertRaisesMessage(
+                    ValueError, "url must be a valid HTTP or HTTPS URL"
+                ):
+                    normalize_remotive_job(
+                        copied_vac, source_timezone=datetime_timezone.utc
+                    )
+
 
 class PublicationDateTests(SimpleTestCase):
     def test_date_with_utc_offset(self):
