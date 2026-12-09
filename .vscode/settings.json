@@ -1,4 +1,5 @@
 {
+    "indentRainbow.maxLinesInFile": 0,
     "cSpell.words": ["remotive"],
     "[python]": {
         "editor.defaultFormatter": "charliermarsh.ruff",

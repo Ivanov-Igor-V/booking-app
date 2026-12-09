@@ -331,6 +331,33 @@ class ImportRemotiveCommandTests(TestCase):
         self.assertEqual(Job.objects.count(), 0)
         self.assertEqual(Source.objects.count(), 0)
 
+    def test_api_error_preserves_existing_jobs(self):
+        self.path.write_text(json.dumps(self.vacancy), encoding="utf-8")
+        self.run_command()
+        job = Job.objects.get()
+        source = Source.objects.get()
+        original_job = Job.objects.values().get(pk=job.pk)
+        original_source = Source.objects.values().get(pk=source.pk)
+        original_error = RemotiveAPIError("Remotive returned HTTP 503")
+
+        with patch(
+            "jobs.management.commands.import_remotive.fetch_remotive_jobs",
+            side_effect=original_error,
+        ) as mocked_fetch:
+            with self.assertRaisesMessage(
+                CommandError, "Fetch error: Remotive returned HTTP 503"
+            ) as caught:
+                call_command("import_remotive", "--api", stdout=StringIO())
+
+        mocked_fetch.assert_called_once_with()
+        self.assertIs(caught.exception.__cause__, original_error)
+        self.assertEqual(Job.objects.count(), 1)
+        self.assertEqual(Source.objects.count(), 1)
+        job.refresh_from_db()
+        self.assertEqual(job.title, original_job["title"])
+        self.assertEqual(Job.objects.values().get(pk=job.pk), original_job)
+        self.assertEqual(Source.objects.values().get(pk=source.pk), original_source)
+
 
 class DescriptionToTextTests(SimpleTestCase):
     def test_list_items_are_separated_by_newline(self):

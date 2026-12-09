@@ -1,5 +1,8 @@
 from datetime import datetime
 
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
+
 from .html_utils import description_to_text
 
 
@@ -48,11 +51,17 @@ def normalize_remotive_job(raw_job, *, source_timezone=None):
     external_id = str(value).strip()
     if not external_id:
         raise ValueError("id is required")
+    url = require_text(raw_job, "url")
+    validator = URLValidator(schemes=["http", "https"])
 
+    try:
+        validator(url)
+    except ValidationError as error:
+        raise ValueError("url must be a valid HTTP or HTTPS URL") from error
     data = {
         "title": require_text(raw_job, "title"),
         "company_name": require_text(raw_job, "company_name"),
-        "original_url": require_text(raw_job, "url"),
+        "original_url": url,
         "publication_date": parse_publication_date(
             raw_job.get("publication_date"),
             source_timezone=source_timezone,
