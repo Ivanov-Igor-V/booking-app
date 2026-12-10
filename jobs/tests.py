@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
@@ -970,6 +971,29 @@ class RemotiveDataTests(SimpleTestCase):
                 with self.assertRaisesMessage(
                     ValueError, "url must be a valid HTTP or HTTPS URL"
                 ):
+                    normalize_remotive_job(
+                        copied_vac, source_timezone=datetime_timezone.utc
+                    )
+
+    def test_invalid_url_preserves_cause(self):
+        copied_vac = dict(self.vacancy)
+        copied_vac["url"] = "hello"
+        with self.assertRaisesMessage(
+            ValueError, "url must be a valid HTTP or HTTPS URL"
+        ) as caught:
+            normalize_remotive_job(copied_vac, source_timezone=datetime_timezone.utc)
+        self.assertIsInstance(caught.exception.__cause__, ValidationError)
+
+    def test_adapter_rejects_missing_or_blank_url(self):
+        copied_vac = dict(self.vacancy)
+        for value, result in (
+            (None, "url must be a string"),
+            ("", "url is required"),
+            ("    ", "url is required"),
+        ):
+            with self.subTest(value=value, result=result):
+                copied_vac["url"] = value
+                with self.assertRaisesMessage(ValueError, result):
                     normalize_remotive_job(
                         copied_vac, source_timezone=datetime_timezone.utc
                     )
