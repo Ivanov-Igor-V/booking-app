@@ -1,6 +1,7 @@
 {
     "indentRainbow.maxLinesInFile": 0,
     "cSpell.words": ["remotive"],
+    "cSpell.ignoreRegExpList": ["/[А-Яа-яЁё]+/g"],
     "[python]": {
         "editor.defaultFormatter": "charliermarsh.ruff",
         "editor.formatOnSave": true,

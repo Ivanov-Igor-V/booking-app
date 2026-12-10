@@ -70,6 +70,22 @@ class ImportRemotiveCommandTests(TestCase):
         self.assertEqual(job.external_id, str(self.vacancy["id"]))
         self.assertEqual(job.title, self.vacancy["title"])
 
+    def test_api_invalid_url_does_not_create_records(self):
+        output = StringIO()
+        invalid_vacancy = {**self.vacancy, "url": "ftp://example.com/jobs/456"}
+        with patch(
+            "jobs.management.commands.import_remotive.fetch_remotive_jobs",
+            return_value=[invalid_vacancy],
+        ) as mocked_fetch:
+            with self.assertRaisesMessage(
+                CommandError, "Vacancy 1: url must be a valid HTTP or HTTPS URL"
+            ):
+                call_command("import_remotive", "--api", stdout=output)
+
+        mocked_fetch.assert_called_once_with()
+        self.assertEqual(Job.objects.count(), 0)
+        self.assertEqual(Source.objects.count(), 0)
+
     def test_import_creates_normalized_job_and_source(self):
         # Проверяет создание источника и вакансии с нормализованными полями через команду.
         self.vacancy["title"] = "  Python Developer  "
@@ -195,7 +211,14 @@ class ImportRemotiveCommandTests(TestCase):
     def test_invalid_second_vacancy_prevents_all_writes(self):
         # Проверяет, что неправильная вторая вакансия предотвращает сохранение всего списка.
         for second, message in (
-            ({**self.vacancy, "id": None}, "Vacancy 2: id is required"),
+            (
+                {**self.vacancy, "id": None, "url": "ftp://example.com/jobs/456"},
+                "Vacancy 2: id is required",
+            ),
+            (
+                {**self.vacancy, "url": "ftp://example.com/jobs/456"},
+                "Vacancy 2: url must be a valid HTTP or HTTPS URL",
+            ),
             (123, "Vacancy 2: expected a JSON object"),
         ):
             with self.subTest(second=second):
@@ -206,6 +229,15 @@ class ImportRemotiveCommandTests(TestCase):
                     self.run_command()
                 self.assertEqual(Job.objects.count(), 0)
                 self.assertEqual(Source.objects.count(), 0)
+
+    def test_invalid_url_commansd_error(self):
+        updated_vac = dict(self.vacancy)
+        updated_vac["url"] = "test"
+        self.path.write_text(json.dumps(updated_vac), encoding="utf-8")
+        with self.assertRaisesMessage(
+            CommandError, "Vacancy 1: url must be a valid HTTP or HTTPS URL"
+        ):
+            self.run_command()
 
     def test_invalid_list_does_not_update_existing_job(self):
         # Проверяет, что ошибка в списке оставляет существующую вакансию без изменений.
@@ -997,6 +1029,15 @@ class RemotiveDataTests(SimpleTestCase):
                     normalize_remotive_job(
                         copied_vac, source_timezone=datetime_timezone.utc
                     )
+
+    def test_url_normalization_preserves_input(self):
+        copied_vac = dict(self.vacancy)
+
+        copied_vac["url"] = "  https://example.com/jobs/123  "
+        external_id, data = normalize_remotive_job(
+            copied_vac, source_timezone=datetime_timezone.utc
+        )
+        self.assertEqual(data["original_url"], "https://example.com/jobs/123")
 
 
 class PublicationDateTests(SimpleTestCase):
