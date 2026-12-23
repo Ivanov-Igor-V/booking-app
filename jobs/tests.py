@@ -521,6 +521,18 @@ class JobPaginationTests(TestCase):
                 publication_date=now + timedelta(minutes=number),
             )
 
+    def test_same_date_pagination(self):
+        Job.objects.update(publication_date=timezone.now())
+        oldest_pk_job, middle_pk_job, newest_pk_job = Job.objects.order_by("pk")
+
+        first = self.client.get(reverse("job_list"))
+        second = self.client.get(reverse("job_list"), {"page": 2})
+
+        self.assertEqual(
+            list(first.context["jobs"]), [newest_pk_job, middle_pk_job]
+        )
+        self.assertEqual(list(second.context["jobs"]), [oldest_pk_job])
+
     def test_first_page_contains_two_jobs(self):
         # Проверяет две вакансии на первой странице и общее количество найденных записей.
         response = self.client.get(reverse("job_list"))
