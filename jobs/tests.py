@@ -458,7 +458,7 @@ class JobSearchTests(TestCase):
         )
         cls.newer = Job.objects.create(
             title="Python Engineer",
-            company_name="Python Labs",
+            company_name="acme Labs",
             original_url="https://example.com/jobs/2",
             publication_date=now,
         )
@@ -484,8 +484,39 @@ class JobSearchTests(TestCase):
     def test_search_by_company(self):
         # Проверяет поиск вакансий по названию компании без учёта регистра.
         response = self.client.get(reverse("job_list"), {"q": "acme"})
-        self.assertEqual(list(response.context["jobs"]), [self.older])
+        self.assertEqual(list(response.context["jobs"]), [self.newer, self.older])
         self.assertContains(response, "Python Developer")
+
+    def test_company_filter_exact_match(self):
+        response = self.client.get(reverse("job_list"), {"company": " acme "})
+        self.assertEqual(list(response.context["jobs"]), [self.older])
+        self.assertContains(response, "ACME")
+
+    def test_search_and_company_filter(self):
+        tmp_vac = {
+            "title": "Java Developer",
+            "company_name": "ACME",
+            "original_url": "https://example.com/jobs/2",
+            "publication_date": timezone.now(),
+        }
+        Job.objects.create(**tmp_vac)
+        response = self.client.get(
+            reverse("job_list"), {"company": "acme", "q": "python"}
+        )
+        self.assertEqual(list(response.context["jobs"]), [self.older])
+        self.assertContains(response, "ACME")
+
+    def test_blank_company_filter(self):
+        for params in (
+            {"q": "python"},
+            {"q": "python", "company": ""},
+            {"q": "python", "company": "   "},
+        ):
+            with self.subTest(params=params):
+                response = self.client.get(reverse("job_list"), params)
+                self.assertEqual(
+                    list(response.context["jobs"]), [self.newer, self.older]
+                )
 
     def test_missing_or_blank_query_returns_all_jobs_across_pages(self):
         # Проверяет показ всех вакансий по страницам при отсутствующем или пустом запросе.
@@ -528,9 +559,7 @@ class JobPaginationTests(TestCase):
         first = self.client.get(reverse("job_list"))
         second = self.client.get(reverse("job_list"), {"page": 2})
 
-        self.assertEqual(
-            list(first.context["jobs"]), [newest_pk_job, middle_pk_job]
-        )
+        self.assertEqual(list(first.context["jobs"]), [newest_pk_job, middle_pk_job])
         self.assertEqual(list(second.context["jobs"]), [oldest_pk_job])
 
     def test_first_page_contains_two_jobs(self):
@@ -562,6 +591,16 @@ class JobPaginationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["page_obj"].number, 1)
         self.assertEqual(len(response.context["jobs"]), 2)
+
+    def test_too_big_pagination_number(self):
+        response = self.client.get(reverse("job_list"), {"page": 999})
+        oldest_job = Job.objects.earliest("publication_date")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["page_obj"].number,
+            response.context["page_obj"].paginator.num_pages,
+        )
+        self.assertEqual(list(response.context["jobs"]), [oldest_job])
 
     def test_no_matches_returns_empty_page(self):
         # Проверяет корректную пустую страницу при отсутствии результатов поиска.

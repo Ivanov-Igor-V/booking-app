@@ -9,18 +9,26 @@ from .models import Job
 
 def job_list(request):
     keyword = request.GET.get("q", "").strip()
+    company_query = request.GET.get("company", "").strip()
     vacancies = Job.objects.order_by("-publication_date", "-id")
 
     if keyword:
         vacancies = vacancies.filter(
             Q(title__icontains=keyword) | Q(company_name__icontains=keyword)
         )
+    if company_query:
+        vacancies = vacancies.filter(Q(company_name__iexact=company_query))
     paginator = Paginator(vacancies, 2)
     page_obj = paginator.get_page(request.GET.get("page"))
     return render(
         request,
         "jobs/job_list.html",
-        {"jobs": page_obj, "keyword": keyword, "page_obj": page_obj},
+        {
+            "jobs": page_obj,
+            "keyword": keyword,
+            "page_obj": page_obj,
+            "company": company_query,
+        },
     )
 
 
