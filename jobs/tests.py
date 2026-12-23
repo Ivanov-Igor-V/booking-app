@@ -1,11 +1,14 @@
 import json
+import re
 from datetime import datetime, timedelta
 from datetime import timezone as datetime_timezone
+from html import unescape
 from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
+from urllib.parse import urljoin
 
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
@@ -591,6 +594,35 @@ class JobPaginationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["page_obj"].number, 1)
         self.assertEqual(len(response.context["jobs"]), 2)
+
+    def test_company_is_preserved_in_page_links(self):
+        Job.objects.update(company_name="Python & Co")
+
+        Job.objects.create(
+            title="Python Developer again",
+            company_name="Not Python & Co",
+            original_url="https://example.com/jobs/777",
+            publication_date=timezone.now() + timedelta(minutes=1),
+        )
+
+        response = self.client.get(
+            reverse("job_list"), {"q": "Python", "company": "Python & Co"}
+        )
+        self.assertEqual(response.context["page_obj"].paginator.count, 3)
+
+        html = response.content.decode("utf-8")
+        match = re.search(r'<a href="([^"]+)">\s*Next\s*</a>', html)
+        self.assertIsNotNone(match)
+        next_url = urljoin(response.wsgi_request.path, unescape(match.group(1)))
+        second = self.client.get(next_url)
+
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.context["page_obj"].number, 2)
+        self.assertEqual(second.context["keyword"], "Python")
+        self.assertEqual(second.context["company"], "Python & Co")
+        jobs = list(second.context["jobs"])
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].company_name, "Python & Co")
 
     def test_too_big_pagination_number(self):
         response = self.client.get(reverse("job_list"), {"page": 999})

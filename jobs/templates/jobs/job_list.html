@@ -8,6 +8,8 @@
     <form method="get">
         <label for="job-search">Search by title or company</label>
         <input id="job-search" type="search" name="q" value="{{ keyword }}">
+        <label for="company-search">Company</label>
+        <input id="company-search" type="search" name="company" value="{{ company }}">
         <button type="submit">Search</button>
     </form>
 
@@ -24,12 +26,12 @@
 
     <p>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</p>
     {% if page_obj.has_previous %}
-    <a href="?q={{ keyword|urlencode }}&amp;page={{ page_obj.previous_page_number }}">
+    <a href="?q={{ keyword|urlencode }}{% if company %}&amp;company={{ company|urlencode }}{% endif %}&amp;page={{ page_obj.previous_page_number }}">
         Previous
     </a>
     {% endif %}
     {% if page_obj.has_next %}
-    <a href="?q={{ keyword|urlencode }}&amp;page={{ page_obj.next_page_number }}">
+    <a href="?q={{ keyword|urlencode }}{% if company %}&amp;company={{ company|urlencode }}{% endif %}&amp;page={{ page_obj.next_page_number }}">
         Next
     </a>
     {% endif %}
